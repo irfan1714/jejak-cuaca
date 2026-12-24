@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#f4f5f2',
+  themeColor: '#f7f9fa',
 };
 
 export const metadata: Metadata = {

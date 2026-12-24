@@ -613,7 +613,7 @@ export function MountainPlannerApp({
                           style={{
                             width: `${(selectedDay.breakdown.rainScore / 40) * 100}%`,
                             background:
-                              selectedDay.precipProbMaxPct > 50 ? '#b83630' : '#157a4f',
+                              selectedDay.precipProbMaxPct > 50 ? '#c0362c' : '#1d6344',
                           }}
                         />
                       </div>
@@ -647,7 +647,7 @@ export function MountainPlannerApp({
                           className="param-bar-fill"
                           style={{
                             width: `${Math.min(100, ((selectedDay.breakdown.cloudScore + selectedDay.breakdown.sunriseBonus) / 30) * 100)}%`,
-                            background: '#c75d22',
+                            background: '#0ea5e9',
                           }}
                         />
                       </div>
@@ -675,7 +675,7 @@ export function MountainPlannerApp({
                           style={{
                             width: `${(selectedDay.breakdown.windScore / 25) * 100}%`,
                             background:
-                              selectedDay.windGustsMaxKmh >= 32 ? '#b83630' : '#236582',
+                              selectedDay.windGustsMaxKmh >= 32 ? '#c0362c' : '#0284c7',
                           }}
                         />
                       </div>
@@ -709,11 +709,11 @@ export function MountainPlannerApp({
                             background: isBeach
                               ? typeof selectedDay.waveHeightMaxM === 'number' &&
                                 selectedDay.waveHeightMaxM >= 2.5
-                                ? '#b83630'
-                                : '#1c5d75'
+                                ? '#c0362c'
+                                : '#0284c7'
                               : selectedDay.tempMinC < 5
-                                ? '#b36b10'
-                                : '#1f523c',
+                                ? '#b4690e'
+                                : '#1d6344',
                           }}
                         />
                       </div>

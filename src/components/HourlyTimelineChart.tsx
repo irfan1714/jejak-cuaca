@@ -66,15 +66,15 @@ export function HourlyTimelineChart({
         </div>
         <div className="chart-legend">
           <span>
-            <i className="legend-dot" style={{ background: '#c75d22' }} />
+            <i className="legend-dot" style={{ background: '#1d6344' }} />
             Suhu (°C)
           </span>
           <span>
-            <i className="legend-dot" style={{ background: '#236582' }} />
+            <i className="legend-dot" style={{ background: '#0ea5e9' }} />
             Peluang Hujan (%)
           </span>
           <span>
-            <i className="legend-dot" style={{ background: 'rgba(199, 93, 34, 0.25)' }} />
+            <i className="legend-dot" style={{ background: 'rgba(14, 165, 233, 0.24)' }} />
             {isBeach ? 'Sunrise / Sunset' : 'Slot Sunrise'}
           </span>
         </div>
@@ -96,7 +96,7 @@ export function HourlyTimelineChart({
                 y={padTop}
                 width={xFor(sunriseEndIdx) - xFor(sunriseStartIdx) + 16}
                 height={plotH}
-                fill="rgba(199, 93, 34, 0.12)"
+                fill="rgba(14, 165, 233, 0.12)"
                 rx="6"
               />
               <text
@@ -105,7 +105,7 @@ export function HourlyTimelineChart({
                 textAnchor="middle"
                 fontSize="10"
                 fontWeight="700"
-                fill="#b4531c"
+                fill="#0369a1"
               >
                 SUNRISE
               </text>
@@ -120,7 +120,7 @@ export function HourlyTimelineChart({
                 y={padTop}
                 width={xFor(sunsetEndIdx) - xFor(sunsetStartIdx) + 16}
                 height={plotH}
-                fill="rgba(199, 93, 34, 0.14)"
+                fill="rgba(14, 165, 233, 0.14)"
                 rx="6"
               />
               <text
@@ -129,7 +129,7 @@ export function HourlyTimelineChart({
                 textAnchor="middle"
                 fontSize="10"
                 fontWeight="700"
-                fill="#b4531c"
+                fill="#0369a1"
               >
                 SUNSET
               </text>
@@ -146,7 +146,7 @@ export function HourlyTimelineChart({
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke="rgba(20, 28, 23, 0.08)"
+                  stroke="rgba(15, 36, 29, 0.08)"
                   strokeDasharray="3 3"
                 />
                 <text
@@ -154,7 +154,7 @@ export function HourlyTimelineChart({
                   y={y + 3}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#69776e"
+                  fill="#627871"
                   className="mono"
                 >
                   {labelTemp}°
@@ -174,12 +174,12 @@ export function HourlyTimelineChart({
                 width={12}
                 height={Math.max(0, barH)}
                 rx="3"
-                fill={idx === safeIndex ? 'rgba(35, 101, 130, 0.48)' : 'rgba(35, 101, 130, 0.2)'}
+                fill={idx === safeIndex ? 'rgba(2, 132, 199, 0.52)' : 'rgba(14, 165, 233, 0.22)'}
               />
             );
           })}
 
-          <path d={linePath} fill="none" stroke="#c75d22" strokeWidth="2.4" strokeLinecap="round" />
+          <path d={linePath} fill="none" stroke="#1d6344" strokeWidth="2.4" strokeLinecap="round" />
 
           {hourly.map((pt, idx) => {
             const x = xFor(idx);
@@ -201,7 +201,7 @@ export function HourlyTimelineChart({
                     y1={padTop}
                     x2={x}
                     y2={padTop + plotH}
-                    stroke="rgba(21, 51, 38, 0.35)"
+                    stroke="rgba(20, 69, 47, 0.35)"
                     strokeWidth="1.2"
                   />
                 )}
@@ -209,7 +209,7 @@ export function HourlyTimelineChart({
                   cx={x}
                   cy={y}
                   r={isSelected ? 5 : 2.8}
-                  fill={isSelected ? '#153326' : '#c75d22'}
+                  fill={isSelected ? '#14452f' : '#1d6344'}
                   stroke="#ffffff"
                   strokeWidth={isSelected ? 2 : 1.2}
                 />
@@ -220,7 +220,7 @@ export function HourlyTimelineChart({
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight={isSelected ? '700' : '500'}
-                    fill={isSelected ? '#141c17' : '#69776e'}
+                    fill={isSelected ? '#0f241d' : '#627871'}
                     className="mono"
                   >
                     {String(pt.hour).padStart(2, '0')}:00
