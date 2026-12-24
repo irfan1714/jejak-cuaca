@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# JejakCuaca — Perencana Pendakian Gunung & Liburan Alam Berbasis Cuaca
 
-## Getting Started
+**JejakCuaca** adalah aplikasi web persiapan liburan alam berbasis ramalan cuaca dengan fokus MVP pertama pada **pendakian gunung di Indonesia**, dirancang modular agar mudah diperluas ke aktivitas lain seperti *camp* di pantai dan *glamping*.
 
-First, run the development server:
+## Fitur Utama (MVP v1 — Pendakian Gunung)
+
+1. **Database Koordinat Spesifik Puncak & Area Camp**
+   - Mencakup **12 gunung populer Indonesia** (Prau, Merbabu, Papandayan, Gede, Semeru/Ranu Kumbolo, Rinjani, Lawu, Sindoro, Sumbing, Arjuno–Welirang, Batur, dan Kerinci) menggunakan koordinat dan **elevasi akurat** area *camp* maupun puncak (bukan koordinat kota/kabupaten).
+   - Toggle langsung antara titik **Area Camp** dan **Puncak** untuk membandingkan suhu & angin di ketinggian berbeda.
+
+2. **Mesin Penilaian Hari (*Holiday Score*, 0–100)**
+   Mengubah parameter meteorologi menjadi rekomendasi yang mudah dipahami (**Sangat Disarankan**, **Waspada**, **Tidak Disarankan**) berdasarkan pembobotan:
+   - **Curah Hujan & Probabilitas Hujan *(Bobot tertinggi — 40 poin)*:** Penalti tajam jika probabilitas > 50% atau curah hujan tinggi (risiko jalur licin & hipotermia).
+   - **Hembusan Angin / *Wind Gusts* *(25 poin)*:** Ambang aman punggungan/puncak di bawah 25–30 km/jam.
+   - **Tutupan Awan (*Cloud Cover*) *(20 poin + Bonus Sunrise & Stargazing)*:** Tutupan awan rendah (< 20%) pada jam **04.00–06.00 pagi** memberikan bonus besar untuk *golden sunrise*.
+   - **Suhu Minimum Malam *(15 poin)*:** Memicu peringatan dingin ekstrem (< 5°C) dan kebutuhan perlengkapan thermal.
+
+3. **Weekend Finder (2 Minggu ke Depan)**
+   - Otomatis memindai hari **Jumat–Minggu** serta rangkaian **Long Weekend** selama 14 hari ke depan lintas gunung Indonesia dan mengurutkan gunung dengan cuaca paling cerah.
+
+4. **Kalender Libur Nasional & *Long Weekend* Indonesia**
+   - Menggabungkan data cuaca cerah dengan tanggal merah & cuti bersama Indonesia (2026–2027) untuk menyoroti peluang *long weekend* terbaik.
+
+5. **Smart Gear Checklist Otomatis**
+   - Daftar perlengkapan otomatis menyesuaikan suhu malam, probabilitas hujan, kecepatan angin, indeks UV, serta mode pendakian (**Nge-camp** vs **Tektok**).
+   - Lengkap dengan spesifikasi (*comfort rating sleeping bag*, *raincoat 2-piece*, *frame alloy*, dll.), estimasi total berat beban (`kg`), tambah barang kustom, dan penyimpanan otomatis di browser (`localStorage`).
+
+## Tech Stack
+
+- **Framework:** Next.js (App Router) + TypeScript
+- **Styling:** Vanilla CSS Design System (responsive *mobile-first*, Google Fonts: *Fraunces*, *Plus Jakarta Sans*, *JetBrains Mono*)
+- **Ikon:** `lucide-react`
+- **Data Cuaca:** [Open-Meteo Forecast API](https://open-meteo.com/) (mendukung parameter `elevation`, data per jam & harian hingga 14–16 hari tanpa API key)
+
+## Menjalankan Secara Lokal
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000` di browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Struktur Proyek
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
+src/
+├── app/
+│   ├── api/
+│   │   ├── forecast/route.ts        # API prakiraan elevasi 1 gunung
+│   │   └── weekend-finder/route.ts  # API pemindaian akhir pekan lintas gunung
+│   ├── globals.css                  # Design system & responsive styling
+│   ├── layout.tsx                   # Fonts & SEO metadata
+│   └── page.tsx                     # Server Component entry (SSR initial data)
+├── components/
+│   ├── HourlyTimelineChart.tsx      # Grafik per jam + highlight slot sunrise 04.00–06.00
+│   ├── MountainPlannerApp.tsx       # Antarmuka utama perencana gunung
+│   ├── SmartGearChecklist.tsx       # Checklist dinamis + estimasi berat + localStorage
+│   └── WeekendFinderPanel.tsx       # Peringkat gunung untuk akhir pekan mendatang
+├── data/
+│   ├── holidays.ts                  # Kalender libur nasional & deteksi Long Weekend
+│   └── mountains.ts                 # Database koordinat & elevasi 12 gunung Indonesia
+├── lib/
+│   ├── gearEngine.ts                # Rule engine rekomendasi perlengkapan
+│   ├── scoring.ts                   # Algoritma Holiday Score (0–100)
+│   └── weather.ts                   # Fetcher Open-Meteo + cache + Weekend Finder
+└── types/
+    └── trip.ts                      # Definisi tipe TypeScript modular
+```
