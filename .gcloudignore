@@ -1,0 +1,24 @@
+# Standalone Next.js deployment: keep .next/standalone/ (including its traced node_modules)
+# and exclude full root node_modules/ + build caches to stay well under Cloud Run's 250 MiB limit.
+/node_modules/
+/src/
+/public/
+/.next/cache/
+/.next/dev/
+/.next/server/
+/.next/static/
+/.next/types/
+.git/
+.gitignore
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+README.md
