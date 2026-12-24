@@ -1,7 +1,8 @@
+import { getDestinationsByActivity } from '@/data/destinations';
 import { getHolidayByDate, getLongWeekendInfo } from '@/data/holidays';
-import { MOUNTAINS } from '@/data/mountains';
 import { calculateHolidayScore } from '@/lib/scoring';
 import type {
+  ActivityType,
   DayForecast,
   ElevationTarget,
   HourlyWeatherPoint,
@@ -40,6 +41,13 @@ interface OpenMeteoResponse {
   };
 }
 
+interface OpenMeteoMarineResponse {
+  daily?: {
+    time: string[];
+    wave_height_max: Array<number | null>;
+  };
+}
+
 const FORECAST_CACHE = new Map<string, { expiresAt: number; data: MountainForecastResponse }>();
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -69,7 +77,7 @@ export function decodeWeatherCode(code: number): string {
 function parseIsoDateMeta(isoDate: string) {
   const [y, m, d] = isoDate.split('-').map(Number);
   const utc = new Date(Date.UTC(y, m - 1, d));
-  const dow = utc.getUTCDay(); // 0=Sun..6=Sat
+  const dow = utc.getUTCDay();
   return {
     dow,
     weekdayShort: WEEKDAYS_SHORT[dow],
@@ -91,16 +99,12 @@ function ratingFromScore(score: number): ScoreRating {
   return 'Tidak Disarankan';
 }
 
-/**
- * Memindai jendela akhir pekan (Jumat–Minggu + perpanjangan Long Weekend) dalam 14 hari ke depan.
- */
 export function extractWeekendWindows(days: DayForecast[]): WeekendWindow[] {
   const windows: WeekendWindow[] = [];
   let currentGroup: DayForecast[] = [];
 
   const flushGroup = () => {
     if (currentGroup.length === 0) return;
-    // Keep groups that include at least Saturday or Sunday (or a holiday streak >= 2 days)
     const hasSatOrSun = currentGroup.some((d) => d.isWeekend);
     const hasHoliday = currentGroup.some((d) => Boolean(d.holiday));
     if (hasSatOrSun || (hasHoliday && currentGroup.length >= 2)) {
@@ -124,6 +128,10 @@ export function extractWeekendWindows(days: DayForecast[]): WeekendWindow[] {
           ? `${first.weekdayShort}, ${first.dateDisplay}`
           : `${first.weekdayShort} ${first.dateDisplay} – ${last.weekdayShort} ${last.dateDisplay}`;
 
+      const waveVals = currentGroup
+        .map((d) => d.waveHeightMaxM)
+        .filter((v): v is number => typeof v === 'number');
+
       windows.push({
         id: `${first.date}_${last.date}`,
         label,
@@ -138,6 +146,8 @@ export function extractWeekendWindows(days: DayForecast[]): WeekendWindow[] {
         maxRainProbPct: Math.max(...currentGroup.map((d) => d.precipProbMaxPct)),
         maxWindGustsKmh: Math.max(...currentGroup.map((d) => d.windGustsMaxKmh)),
         avgSunriseCloudPct: Math.round(avg(currentGroup.map((d) => d.sunriseCloudCoverPct))),
+        avgSunsetCloudPct: Math.round(avg(currentGroup.map((d) => d.sunsetCloudCoverPct))),
+        maxWaveHeightM: waveVals.length > 0 ? Math.max(...waveVals) : null,
         isLongWeekend,
         holidayNames,
       });
@@ -156,6 +166,37 @@ export function extractWeekendWindows(days: DayForecast[]): WeekendWindow[] {
   flushGroup();
 
   return windows;
+}
+
+async function fetchMarineWaveMap(
+  lat: number,
+  lng: number,
+  timezone: string,
+): Promise<Map<string, number | null>> {
+  const waveMap = new Map<string, number | null>();
+  try {
+    const params = new URLSearchParams({
+      latitude: lat.toFixed(4),
+      longitude: lng.toFixed(4),
+      timezone,
+      forecast_days: '7',
+      daily: 'wave_height_max',
+    });
+    const res = await fetch(`https://marine-api.open-meteo.com/v1/marine?${params.toString()}`, {
+      next: { revalidate: 1800 },
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return waveMap;
+    const json = (await res.json()) as OpenMeteoMarineResponse;
+    if (json.daily?.time && json.daily?.wave_height_max) {
+      for (let i = 0; i < json.daily.time.length; i++) {
+        waveMap.set(json.daily.time[i], json.daily.wave_height_max[i] ?? null);
+      }
+    }
+  } catch {
+    // Gracefully fall back without marine wave data
+  }
+  return waveMap;
 }
 
 export async function fetchMountainForecast(
@@ -201,10 +242,16 @@ export async function fetchMountainForecast(
   });
 
   const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
-  const response = await fetch(url, {
-    next: { revalidate: 1800 },
-    headers: { Accept: 'application/json' },
-  });
+
+  const [response, waveMap] = await Promise.all([
+    fetch(url, {
+      next: { revalidate: 1800 },
+      headers: { Accept: 'application/json' },
+    }),
+    mountain.activityType === 'beach_camp'
+      ? fetchMarineWaveMap(coords.lat, coords.lng, mountain.timezone)
+      : Promise.resolve(new Map<string, number | null>()),
+  ]);
 
   if (!response.ok) {
     throw new Error(`Open-Meteo API gagal (${response.status}) untuk ${mountain.name}`);
@@ -212,7 +259,6 @@ export async function fetchMountainForecast(
 
   const raw = (await response.json()) as OpenMeteoResponse;
 
-  // Group hourly points by YYYY-MM-DD
   const hourlyByDate = new Map<string, HourlyWeatherPoint[]>();
   for (let i = 0; i < raw.hourly.time.length; i++) {
     const timeStr = raw.hourly.time[i];
@@ -239,9 +285,11 @@ export async function fetchMountainForecast(
     const hourly = hourlyByDate.get(dateStr) ?? [];
 
     const sunriseHours = hourly.filter((pt) => pt.hour >= 4 && pt.hour <= 6);
+    const sunsetHours = hourly.filter((pt) => pt.hour >= 16 && pt.hour <= 18);
     const stargazingHours = hourly.filter((pt) => pt.hour >= 20 && pt.hour <= 23);
 
     const sunriseCloudCoverPct = Math.round(avg(sunriseHours.map((h) => h.cloudCoverPct), 50));
+    const sunsetCloudCoverPct = Math.round(avg(sunsetHours.map((h) => h.cloudCoverPct), 50));
     const stargazingCloudCoverPct = Math.round(avg(stargazingHours.map((h) => h.cloudCoverPct), 50));
 
     const tempMinC = raw.daily.temperature_2m_min[idx] ?? 10;
@@ -253,15 +301,20 @@ export async function fetchMountainForecast(
     const windGustsMaxKmh = raw.daily.wind_gusts_10m_max[idx] ?? windSpeedMaxKmh;
     const uvIndexMax = raw.daily.uv_index_max[idx] ?? 5;
     const weatherCode = raw.daily.weather_code[idx] ?? 0;
+    const waveHeightMaxM = waveMap.has(dateStr) ? (waveMap.get(dateStr) ?? null) : null;
 
     const scoring = calculateHolidayScore({
+      activityType: mountain.activityType,
       precipProbMaxPct,
       precipSumMm,
       sunriseCloudCoverPct,
+      sunsetCloudCoverPct,
       stargazingCloudCoverPct,
       windGustsMaxKmh,
       tempMinC,
       apparentMinC,
+      uvIndexMax,
+      waveHeightMaxM,
       weatherCode,
     });
 
@@ -288,8 +341,10 @@ export async function fetchMountainForecast(
       windSpeedMaxKmh,
       windGustsMaxKmh,
       sunriseCloudCoverPct,
+      sunsetCloudCoverPct,
       stargazingCloudCoverPct,
       uvIndexMax,
+      waveHeightMaxM,
       weatherCode,
       weatherLabel: decodeWeatherCode(weatherCode),
       breakdown: scoring.breakdown,
@@ -317,20 +372,18 @@ export async function fetchMountainForecast(
   return result;
 }
 
-/**
- * Weekend Finder: Memindai gunung-gunung Indonesia untuk 2 akhir pekan + libur nasional ke depan
- * dan mengurutkan destinasi dari Holiday Score tertinggi.
- */
-export async function fetchWeekendFinder(region?: string): Promise<WeekendFinderResponse> {
+export async function fetchWeekendFinder(
+  region?: string,
+  activity: ActivityType = 'hiking',
+): Promise<WeekendFinderResponse> {
+  const pool = getDestinationsByActivity(activity);
   const candidates =
-    region && region !== 'Semua Wilayah'
-      ? MOUNTAINS.filter((m) => m.region === region)
-      : MOUNTAINS;
+    region && region !== 'Semua Wilayah' ? pool.filter((m) => m.region === region) : pool;
 
   const forecasts = await Promise.all(
-    candidates.map(async (mountain) => {
+    candidates.map(async (dest) => {
       try {
-        return await fetchMountainForecast(mountain, 'camp');
+        return await fetchMountainForecast(dest, 'camp');
       } catch {
         return null;
       }
@@ -339,7 +392,6 @@ export async function fetchWeekendFinder(region?: string): Promise<WeekendFinder
 
   const valid = forecasts.filter((item): item is MountainForecastResponse => item !== null);
 
-  // Collect distinct weekend windows by windowId
   const windowMap = new Map<
     string,
     {
@@ -370,7 +422,9 @@ export async function fetchWeekendFinder(region?: string): Promise<WeekendFinder
           tempMinC: bestDayFull.tempMinC,
           precipProbMaxPct: bestDayFull.precipProbMaxPct,
           sunriseCloudCoverPct: bestDayFull.sunriseCloudCoverPct,
+          sunsetCloudCoverPct: bestDayFull.sunsetCloudCoverPct,
           windGustsMaxKmh: bestDayFull.windGustsMaxKmh,
+          waveHeightMaxM: bestDayFull.waveHeightMaxM,
           weatherLabel: bestDayFull.weatherLabel,
         },
       };
@@ -404,6 +458,7 @@ export async function fetchWeekendFinder(region?: string): Promise<WeekendFinder
     }));
 
   return {
+    activity,
     generatedAt: new Date().toISOString(),
     windows,
   };

@@ -145,21 +145,24 @@ export function SmartGearChecklist({ day, mountain }: SmartGearChecklistProps) {
     persist([], []);
   };
 
+  const isBeach = mountain.activityType === 'beach_camp';
+
   return (
     <section className="panel-card" aria-label="Smart Gear Checklist">
       <div className="gear-header">
         <div>
           <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <Backpack size={19} />
+            <Backpack size={18} />
             Smart Gear Checklist
           </h3>
           <p className="section-desc">
-            Disesuaikan otomatis untuk suhu min {day.tempMinC.toFixed(1)}°C & hujan{' '}
-            {Math.round(day.precipProbMaxPct)}%. Tersimpan otomatis di browser.
+            {isBeach
+              ? `Otomatis untuk camp pantai (hujan ${Math.round(day.precipProbMaxPct)}%, UV ${day.uvIndexMax.toFixed(1)}, angin ${Math.round(day.windGustsMaxKmh)} km/j).`
+              : `Otomatis untuk suhu min ${day.tempMinC.toFixed(1)}°C & hujan ${Math.round(day.precipProbMaxPct)}%. Tersimpan di browser.`}
           </p>
         </div>
 
-        <div className="trip-style-toggle" role="group" aria-label="Gaya Pendakian">
+        <div className="trip-style-toggle" role="group" aria-label="Gaya Perjalanan">
           <button
             type="button"
             id="trip-style-camp"
@@ -176,7 +179,7 @@ export function SmartGearChecklist({ day, mountain }: SmartGearChecklistProps) {
             onClick={() => setTripStyle('tektok')}
           >
             <Footprints size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
-            Tektok
+            {isBeach ? 'Harian' : 'Tektok'}
           </button>
         </div>
       </div>

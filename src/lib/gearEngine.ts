@@ -5,16 +5,201 @@ import type {
   TripStyle,
 } from '@/types/trip';
 
+function generateBeachGearChecklist(
+  day: DayForecast,
+  destination: MountainDestination,
+  tripStyle: TripStyle,
+): GearRecommendationItem[] {
+  const items: GearRecommendationItem[] = [];
+  const isCamp = tripStyle === 'camp';
+  const isRainy = day.precipProbMaxPct >= 30 || day.precipSumMm >= 1.5;
+  const isWindy = day.windGustsMaxKmh >= 24;
+  const isHighUv = day.uvIndexMax >= 6;
+  const highWaves = typeof day.waveHeightMaxM === 'number' && day.waveHeightMaxM >= 2.0;
+
+  if (isCamp) {
+    items.push({
+      id: 'beach-tent',
+      name: isWindy
+        ? 'Tenda Double-Layer Ventilasi Jaring + Pasak Pasir Ekstra'
+        : 'Tenda Ventilasi Jaring (Breathable) + Footprint',
+      category: 'Tidur & Camp',
+      priority: 'Kritis',
+      spec: isWindy ? 'Frame kokoh + tali guyline penuh anti-angin laut' : 'Sirkulasi udara baik agar tidak pengap',
+      reason: isWindy
+        ? `Angin pesisir diprediksi ${Math.round(day.windGustsMaxKmh)} km/jam — pasak panjang/pasir & guyline wajib terpasang rapat.`
+        : `Nyaman untuk bermalam di ${destination.campAreaName} dengan suhu malam ${day.tempMinC.toFixed(1)}°C.`,
+      weightGrams: 2200,
+    });
+
+    items.push({
+      id: 'beach-flysheet',
+      name: 'Flysheet / Tarp Peneduh + Tiang Portable',
+      category: 'Tidur & Camp',
+      priority: isRainy || isHighUv ? 'Kritis' : 'Disarankan',
+      spec: 'Minimal 3×3 m, waterproof & peneduh UV',
+      reason: isRainy
+        ? `Melindungi area duduk & tenda dari hujan (${Math.round(day.precipProbMaxPct)}%) serta terik matahari.`
+        : `Memberi keteduhan ekstra di pantai terbuka (indeks UV ${day.uvIndexMax.toFixed(1)}).`,
+      weightGrams: 750,
+    });
+
+    items.push({
+      id: 'beach-sleep',
+      name: 'Matras Lipat + Selimut / Sleeping Bag Tipis',
+      category: 'Tidur & Camp',
+      priority: 'Kritis',
+      spec: 'Comfort rating 18°C – 22°C (ringan & adem)',
+      reason: `Suhu malam pesisir hangat (${day.tempMinC.toFixed(1)}°C), cukup alas tidur bersih dari pasir & selimut tipis.`,
+      weightGrams: 700,
+    });
+  }
+
+  // Pakaian
+  items.push({
+    id: 'beach-clothes',
+    name: 'Pakaian Quick-Dry / Katun Tipis + Baju Ganti Kering',
+    category: 'Pakaian & Layering',
+    priority: 'Kritis',
+    spec: 'Serap keringat & cepat kering dari cipratan air laut',
+    reason: 'Udara pesisir lembap dan asin — baju ganti kering menjaga kenyamanan menjelang malam.',
+    weightGrams: 450,
+  });
+
+  items.push({
+    id: 'beach-jacket',
+    name: 'Jaket Windbreaker Ringan / Hoodie Malam',
+    category: 'Pakaian & Layering',
+    priority: isWindy || isCamp ? 'Disarankan' : 'Opsional',
+    spec: 'Penahan angin laut malam hari',
+    reason: `Hembusan angin pantai mencapai ${Math.round(day.windGustsMaxKmh)} km/jam di malam dan subuh hari.`,
+    weightGrams: 320,
+  });
+
+  items.push({
+    id: 'beach-sandals',
+    name: 'Sandal Gunung / Sandal Pantai Anti-Slip',
+    category: 'Pakaian & Layering',
+    priority: 'Kritis',
+    spec: 'Grip aman untuk pasir, batu karang & jalan setapak tebing',
+    reason: `Memudahkan mobilitas di area ${destination.popularTrails[0]} dan bebatuan pesisir.`,
+    weightGrams: 420,
+  });
+
+  // Cuaca & Proteksi
+  items.push({
+    id: 'beach-sunscreen',
+    name: 'Sunscreen SPF 50+ (Water-Resistant), Kacamata UV & Topi',
+    category: 'Cuaca & Proteksi',
+    priority: 'Kritis',
+    spec: `Indeks UV siang diprediksi ${day.uvIndexMax.toFixed(1)}`,
+    reason: 'Pantulan sinar matahari dari pasir dan permukaan laut mempercepat sunburn.',
+    weightGrams: 180,
+  });
+
+  items.push({
+    id: 'beach-drybag',
+    name: 'Dry Bag Waterproof (Anti Pasir & Cipratan Air Asin)',
+    category: 'Cuaca & Proteksi',
+    priority: 'Kritis',
+    spec: 'Kapasitas 10–20 L untuk HP, kamera, powerbank & baju',
+    reason: highWaves
+      ? `Gelombang diprediksi ${day.waveHeightMaxM?.toFixed(1)} m — lindungi elektronik dari cipratan air asin dan pasir halus.`
+      : 'Menjaga elektronik dan pakaian kering tetap bebas pasir & lembap.',
+    weightGrams: 220,
+  });
+
+  items.push({
+    id: 'beach-repellent',
+    name: 'Losion Anti-Nyamuk & Serangga Pantai',
+    category: 'Cuaca & Proteksi',
+    priority: isCamp ? 'Kritis' : 'Disarankan',
+    spec: 'Terutama untuk sore menjelang malam (17.00–21.00)',
+    reason: 'Area pesisir dekat pepohonan dan bukit kerap banyak nyamuk & agas saat senja.',
+    weightGrams: 90,
+  });
+
+  if (isRainy) {
+    items.push({
+      id: 'beach-raincoat',
+      name: 'Jas Hujan / Ponco Ringkas + Cover Tas',
+      category: 'Cuaca & Proteksi',
+      priority: 'Kritis',
+      spec: 'Antisipasi hujan mendadak di pantai terbuka',
+      reason: `Peluang hujan mencapai ${Math.round(day.precipProbMaxPct)}% (${day.precipSumMm.toFixed(1)} mm).`,
+      weightGrams: 350,
+    });
+  }
+
+  // Navigasi & Keselamatan
+  items.push({
+    id: 'beach-light',
+    name: isCamp ? 'Lampu Tenda + Headlamp Cadangan' : 'Senter / Headlamp Ringkas',
+    category: 'Navigasi & Keselamatan',
+    priority: 'Kritis',
+    spec: 'Penerangan area camp & jalan setapak malam',
+    reason: 'Penerangan minim di area pesisir & tebing setelah matahari terbenam.',
+    weightGrams: 180,
+  });
+
+  items.push({
+    id: 'beach-p3k',
+    name: 'P3K Pesisir (Antiseptik, Plester, Gel Aloe Vera)',
+    category: 'Navigasi & Keselamatan',
+    priority: 'Disarankan',
+    spec: 'Penanganan luka karang ringan & kulit terbakar matahari',
+    reason: 'Berguna jika tergores batu karang atau terpapar matahari intens.',
+    weightGrams: 200,
+  });
+
+  // Logistik & Air
+  items.push({
+    id: 'beach-water',
+    name: isCamp ? 'Air Tawar Minum 3–4 Liter + Minuman Elektrolit' : 'Air Minum 2 Liter + Elektrolit',
+    category: 'Logistik & Air',
+    priority: 'Kritis',
+    spec: 'Plus sedikit air tawar bilas tangan/wajah dari air asin',
+    reason: 'Cuaca pantai yang panas dan berangin meningkatkan kebutuhan cairan tubuh.',
+    weightGrams: isCamp ? 3500 : 2000,
+  });
+
+  items.push({
+    id: 'beach-food',
+    name: isCamp ? 'Kompor Portable (dengan Windshield), Nesting & Logistik' : 'Bekal Ringan & Buah Segar',
+    category: 'Logistik & Air',
+    priority: isCamp ? 'Disarankan' : 'Opsional',
+    spec: isCamp ? 'Windshield sangat penting agar api tidak padam tertiup angin laut' : 'Praktis dinikmati saat sunset',
+    reason: isCamp
+      ? 'Memasak di pantai membutuhkan pelindung angin (windshield) agar kompor tetap efisien.'
+      : 'Menjaga energi selama eksplorasi pantai dan bukit sekitar.',
+    weightGrams: isCamp ? 1300 : 500,
+  });
+
+  items.push({
+    id: 'beach-trash',
+    name: 'Kantong Sampah Kuat (Bawa Pulang Semua Sampah)',
+    category: 'Logistik & Air',
+    priority: 'Kritis',
+    spec: 'Jaga kebersihan pantai & ekosistem laut',
+    reason: 'Pastikan sampah plastik tidak tertiup angin ke laut.',
+    weightGrams: 40,
+  });
+
+  return items;
+}
+
 /**
- * Smart Gear Recommendation Engine
- * Menghasilkan daftar perlengkapan dinamis berdasarkan ramalan suhu malam,
- * probabilitas hujan, kecepatan angin, UV, elevasi gunung, serta gaya trip (Camp vs Tektok).
+ * Smart Gear Recommendation Engine (Pendakian Gunung & Camp Pantai)
  */
 export function generateGearChecklist(
   day: DayForecast,
   mountain: MountainDestination,
   tripStyle: TripStyle,
 ): GearRecommendationItem[] {
+  if (mountain.activityType === 'beach_camp') {
+    return generateBeachGearChecklist(day, mountain, tripStyle);
+  }
+
   const items: GearRecommendationItem[] = [];
   const effectiveNightTemp = Math.min(day.tempMinC, day.apparentMinC);
   const isCold = effectiveNightTemp < 10;
@@ -25,7 +210,6 @@ export function generateGearChecklist(
   const isHighUv = day.uvIndexMax >= 6;
   const isCamp = tripStyle === 'camp';
 
-  // --- 1. Tidur & Camp (khusus mode Nge-camp) ---
   if (isCamp) {
     items.push({
       id: 'tent',
@@ -98,7 +282,6 @@ export function generateGearChecklist(
     }
   }
 
-  // --- 2. Pakaian & Layering ---
   items.push({
     id: 'base-layer',
     name: isVeryCold ? 'Base Layer Thermal (Merino / Heattech)' : 'Baju Quick-Dry + Ganti Lengan Panjang',
@@ -147,7 +330,6 @@ export function generateGearChecklist(
     weightGrams: 950,
   });
 
-  // --- 3. Cuaca & Proteksi ---
   items.push({
     id: 'outer-shell',
     name: isRainy ? 'Jas Hujan Setelan (2-Piece Raincoat)' : 'Jaket Windbreaker / Water-Repellent',
@@ -184,7 +366,6 @@ export function generateGearChecklist(
     });
   }
 
-  // --- 4. Navigasi & Keselamatan ---
   items.push({
     id: 'headlamp',
     name: 'Headlamp + Baterai Cadangan',
@@ -232,7 +413,6 @@ export function generateGearChecklist(
     });
   }
 
-  // --- 5. Logistik & Air ---
   items.push({
     id: 'hydration',
     name: isCamp ? 'Air Minum Minimal 3 Liter + Botol Thermal' : 'Air Minum Minimal 2 Liter + Elektrolit',

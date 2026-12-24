@@ -271,3 +271,4 @@ export const MOUNTAIN_REGIONS = [
 export function getMountainById(id: string): MountainDestination {
   return MOUNTAINS.find((m) => m.id === id) ?? MOUNTAINS[0];
 }
+

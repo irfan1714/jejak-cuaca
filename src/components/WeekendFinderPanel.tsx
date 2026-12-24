@@ -1,13 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowUpRight, Calendar, CloudRain, Sparkles, Sun, Thermometer, Wind } from 'lucide-react';
-import { MOUNTAIN_REGIONS } from '@/data/mountains';
-import type { ScoreRating, WeekendFinderResponse } from '@/types/trip';
+import {
+  ArrowUpRight,
+  Calendar,
+  CloudRain,
+  Sparkles,
+  Sun,
+  Thermometer,
+  Waves,
+  Wind,
+} from 'lucide-react';
+import { getRegionsForActivity } from '@/data/destinations';
+import type { ActivityType, ScoreRating, WeekendFinderResponse } from '@/types/trip';
 
 interface WeekendFinderPanelProps {
+  activity: ActivityType;
   initialData: WeekendFinderResponse | null;
-  onSelectMountainDate: (mountainId: string, date: string) => void;
+  onSelectDestinationDate: (destinationId: string, date: string) => void;
 }
 
 function ratingBadgeClass(rating: ScoreRating): string {
@@ -23,23 +33,36 @@ function scoreColorClass(score: number): string {
 }
 
 export function WeekendFinderPanel({
+  activity,
   initialData,
-  onSelectMountainDate,
+  onSelectDestinationDate,
 }: WeekendFinderPanelProps) {
+  const isBeach = activity === 'beach_camp';
+  const regions = getRegionsForActivity(activity);
   const [region, setRegion] = useState<string>('Semua Wilayah');
-  const [data, setData] = useState<WeekendFinderResponse | null>(initialData);
+  const [filteredData, setFilteredData] = useState<WeekendFinderResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const data = region === 'Semua Wilayah' ? initialData : (filteredData ?? initialData);
+
   const handleRegionChange = async (nextRegion: string) => {
     setRegion(nextRegion);
+    if (nextRegion === 'Semua Wilayah') {
+      setFilteredData(null);
+      setError(null);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/weekend-finder?region=${encodeURIComponent(nextRegion)}`);
+      const res = await fetch(
+        `/api/weekend-finder?activity=${encodeURIComponent(activity)}&region=${encodeURIComponent(nextRegion)}`,
+      );
       if (!res.ok) throw new Error('Gagal memuat pemindaian akhir pekan.');
       const json = (await res.json()) as WeekendFinderResponse;
-      setData(json);
+      setFilteredData(json);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat memindai cuaca.');
     } finally {
@@ -51,18 +74,20 @@ export function WeekendFinderPanel({
     <section aria-label="Weekend Finder">
       <div className="finder-toolbar">
         <div>
-          <h2 className="section-title" style={{ fontSize: '1.5rem' }}>
-            Weekend Finder — 2 Minggu ke Depan
+          <h2 className="section-title" style={{ fontSize: '1.35rem' }}>
+            Weekend Finder — {isBeach ? 'Camp Pantai' : 'Pendakian Gunung'}
           </h2>
           <p className="section-desc">
-            Memindai otomatis hari Jumat–Minggu dan rangkaian libur nasional di 12 gunung populer Indonesia berdasarkan elevasi area camp.
+            {isBeach
+              ? 'Memindai otomatis Jumat–Minggu & libur nasional di pantai camp favorit Indonesia (termasuk Pantai Menganti) lengkap dengan gelombang laut.'
+              : 'Memindai otomatis hari Jumat–Minggu dan rangkaian libur nasional di 12 gunung populer Indonesia berdasarkan elevasi area camp.'}
           </p>
         </div>
-        {loading && <div className="loading-bar">Memindai cuaca lintas gunung...</div>}
+        {loading && <div className="loading-bar">Memindai cuaca akhir pekan...</div>}
       </div>
 
-      <div className="region-filter-row" style={{ marginBottom: '1.35rem' }}>
-        {MOUNTAIN_REGIONS.map((reg) => (
+      <div className="region-filter-row" style={{ marginBottom: '1.25rem' }}>
+        {regions.map((reg) => (
           <button
             key={reg}
             type="button"
@@ -87,19 +112,21 @@ export function WeekendFinderPanel({
           <div key={win.windowId} className="weekend-window-block">
             <div className="weekend-window-header">
               <div>
-                <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Calendar size={18} />
+                <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Calendar size={17} />
                   {win.label}
                 </h3>
                 {win.holidayNames.length > 0 && (
                   <div className="holiday-banner" style={{ marginTop: '0.4rem' }}>
-                    <Sparkles size={14} />
+                    <Sparkles size={13} />
                     {win.isLongWeekend ? 'Long Weekend: ' : 'Libur Nasional: '}
                     {win.holidayNames.join(' & ')}
                   </div>
                 )}
               </div>
-              <span className="meta-chip mono">{win.rankings.length} gunung dipindai</span>
+              <span className="meta-chip mono">
+                {win.rankings.length} {isBeach ? 'pantai' : 'gunung'} dipindai
+              </span>
             </div>
 
             <div className="ranking-grid">
@@ -112,7 +139,7 @@ export function WeekendFinderPanel({
                       </div>
                       <h4 className="rank-mountain-name">{entry.mountain.name}</h4>
                       <div className="rank-region">
-                        {entry.mountain.campAreaName} · {entry.mountain.region}
+                        {entry.mountain.campAreaName} · {entry.mountain.province}
                       </div>
                     </div>
                     <div className="rank-score-box">
@@ -121,7 +148,7 @@ export function WeekendFinderPanel({
                       </div>
                       <span
                         className={`rating-badge ${ratingBadgeClass(entry.window.rating)}`}
-                        style={{ marginTop: '0.3rem', fontSize: '0.7rem', padding: '0.18rem 0.52rem' }}
+                        style={{ marginTop: '0.28rem', fontSize: '0.68rem', padding: '0.16rem 0.48rem' }}
                       >
                         {entry.window.rating}
                       </span>
@@ -141,10 +168,13 @@ export function WeekendFinderPanel({
                     <div className="rank-metric">
                       <span className="rank-metric-label">
                         <Sun size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
-                        Awan 04–06
+                        {isBeach ? 'Sunset' : 'Awan 04–06'}
                       </span>
                       <span className="rank-metric-val mono">
-                        {Math.round(entry.window.avgSunriseCloudPct)}%
+                        {Math.round(
+                          isBeach ? entry.window.avgSunsetCloudPct : entry.window.avgSunriseCloudPct,
+                        )}
+                        %
                       </span>
                     </div>
                     <div className="rank-metric">
@@ -158,10 +188,23 @@ export function WeekendFinderPanel({
                     </div>
                     <div className="rank-metric">
                       <span className="rank-metric-label">
-                        <Thermometer size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
-                        Min Malam
+                        {isBeach && typeof entry.window.maxWaveHeightM === 'number' ? (
+                          <>
+                            <Waves size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                            Ombak
+                          </>
+                        ) : (
+                          <>
+                            <Thermometer size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                            Min Malam
+                          </>
+                        )}
                       </span>
-                      <span className="rank-metric-val mono">{entry.window.minTempC.toFixed(1)}°C</span>
+                      <span className="rank-metric-val mono">
+                        {isBeach && typeof entry.window.maxWaveHeightM === 'number'
+                          ? `${entry.window.maxWaveHeightM.toFixed(1)} m`
+                          : `${entry.window.minTempC.toFixed(1)}°C`}
+                      </span>
                     </div>
                   </div>
 
@@ -173,7 +216,7 @@ export function WeekendFinderPanel({
                       gap: '0.5rem',
                     }}
                   >
-                    <span style={{ fontSize: '0.77rem', color: 'var(--ink-muted)' }}>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
                       Hari terbaik:{' '}
                       <strong style={{ color: 'var(--ink-primary)' }}>
                         {entry.bestDay.weekdayShort}, {entry.bestDay.dateDisplay}
@@ -183,7 +226,7 @@ export function WeekendFinderPanel({
                     <button
                       type="button"
                       className="btn-primary"
-                      onClick={() => onSelectMountainDate(entry.mountain.id, entry.bestDay.date)}
+                      onClick={() => onSelectDestinationDate(entry.mountain.id, entry.bestDay.date)}
                     >
                       Buka Persiapan
                       <ArrowUpRight size={14} />

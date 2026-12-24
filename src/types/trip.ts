@@ -1,4 +1,4 @@
-export type ActivityType = 'hiking' | 'beach_camp' | 'glamping';
+export type ActivityType = 'hiking' | 'beach_camp';
 
 export type DifficultyLevel = 'Pemula' | 'Menengah' | 'Menengah-Lanjut' | 'Lanjut';
 
@@ -55,12 +55,12 @@ export interface HourlyWeatherPoint {
 }
 
 export interface HolidayScoreBreakdown {
-  rainScore: number; // 0 - 40
-  windScore: number; // 0 - 25
-  cloudScore: number; // 0 - 20
-  tempScore: number; // 0 - 15
-  sunriseBonus: number; // 0 - 10
-  stargazingBonus: number; // 0 - 5
+  rainScore: number;
+  windScore: number;
+  cloudScore: number;
+  tempScore: number;
+  sunriseBonus: number;
+  stargazingBonus: number;
   cappedReason?: string;
   positives: string[];
   warnings: string[];
@@ -86,8 +86,10 @@ export interface DayForecast {
   windSpeedMaxKmh: number;
   windGustsMaxKmh: number;
   sunriseCloudCoverPct: number; // average 04:00 - 06:00
+  sunsetCloudCoverPct: number; // average 16:00 - 18:00
   stargazingCloudCoverPct: number; // average 20:00 - 23:00
   uvIndexMax: number;
+  waveHeightMaxM?: number | null; // Coastal Marine API (beach_camp)
   weatherCode: number;
   weatherLabel: string;
   breakdown: HolidayScoreBreakdown;
@@ -108,6 +110,8 @@ export interface WeekendWindow {
   maxRainProbPct: number;
   maxWindGustsKmh: number;
   avgSunriseCloudPct: number;
+  avgSunsetCloudPct: number;
+  maxWaveHeightM?: number | null;
   isLongWeekend: boolean;
   holidayNames: string[];
 }
@@ -135,12 +139,15 @@ export interface WeekendFinderMountainRank {
     | 'tempMinC'
     | 'precipProbMaxPct'
     | 'sunriseCloudCoverPct'
+    | 'sunsetCloudCoverPct'
     | 'windGustsMaxKmh'
+    | 'waveHeightMaxM'
     | 'weatherLabel'
   >;
 }
 
 export interface WeekendFinderResponse {
+  activity: ActivityType;
   generatedAt: string;
   windows: Array<{
     windowId: string;

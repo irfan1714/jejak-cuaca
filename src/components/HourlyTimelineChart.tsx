@@ -1,15 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import type { HourlyWeatherPoint } from '@/types/trip';
+import type { ActivityType, HourlyWeatherPoint } from '@/types/trip';
 
 interface HourlyTimelineChartProps {
   hourly: HourlyWeatherPoint[];
   dateDisplay: string;
+  activityType: ActivityType;
 }
 
-export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChartProps) {
-  const defaultIdx = hourly.findIndex((p) => p.hour === 5);
+export function HourlyTimelineChart({
+  hourly,
+  dateDisplay,
+  activityType,
+}: HourlyTimelineChartProps) {
+  const isBeach = activityType === 'beach_camp';
+  const defaultHour = isBeach ? 17 : 5;
+  const defaultIdx = hourly.findIndex((p) => p.hour === defaultHour);
   const [selectedIndex, setSelectedIndex] = useState<number>(defaultIdx >= 0 ? defaultIdx : 0);
 
   if (hourly.length === 0) {
@@ -19,7 +26,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
   const safeIndex = Math.min(selectedIndex, hourly.length - 1);
   const active = hourly[safeIndex];
 
-  const width = 680;
+  const width = 660;
   const height = 185;
   const padLeft = 36;
   const padRight = 18;
@@ -43,6 +50,8 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
 
   const sunriseStartIdx = hourly.findIndex((p) => p.hour === 4);
   const sunriseEndIdx = hourly.findIndex((p) => p.hour === 6);
+  const sunsetStartIdx = hourly.findIndex((p) => p.hour === 16);
+  const sunsetEndIdx = hourly.findIndex((p) => p.hour === 18);
 
   return (
     <section className="panel-card" aria-label="Grafik Cuaca Per Jam">
@@ -50,21 +59,23 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
         <div>
           <h3 className="section-title">Prakiraan Per Jam — {dateDisplay}</h3>
           <p className="section-desc">
-            Klik atau arahkan kursor pada jam untuk mengecek suhu, awan sunrise (04.00–06.00), dan angin.
+            {isBeach
+              ? 'Geser atau klik titik jam untuk mengecek suhu, hujan, awan sunset (16.00–18.00), dan angin pantai.'
+              : 'Geser atau klik titik jam untuk mengecek suhu, hujan, awan sunrise (04.00–06.00), dan angin.'}
           </p>
         </div>
         <div className="chart-legend">
           <span>
-            <i className="legend-dot" style={{ background: '#c96227' }} />
+            <i className="legend-dot" style={{ background: '#c75d22' }} />
             Suhu (°C)
           </span>
           <span>
-            <i className="legend-dot" style={{ background: '#25637d' }} />
+            <i className="legend-dot" style={{ background: '#236582' }} />
             Peluang Hujan (%)
           </span>
           <span>
-            <i className="legend-dot" style={{ background: 'rgba(201, 98, 39, 0.25)' }} />
-            Slot Sunrise
+            <i className="legend-dot" style={{ background: 'rgba(199, 93, 34, 0.25)' }} />
+            {isBeach ? 'Sunrise / Sunset' : 'Slot Sunrise'}
           </span>
         </div>
       </div>
@@ -73,7 +84,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
         <svg
           viewBox={`0 0 ${width} ${height}`}
           width="100%"
-          style={{ minWidth: 520, display: 'block' }}
+          style={{ minWidth: 500, display: 'block' }}
           role="img"
           aria-label={`Grafik suhu dan peluang hujan per jam pada ${dateDisplay}`}
         >
@@ -85,7 +96,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                 y={padTop}
                 width={xFor(sunriseEndIdx) - xFor(sunriseStartIdx) + 16}
                 height={plotH}
-                fill="rgba(201, 98, 39, 0.12)"
+                fill="rgba(199, 93, 34, 0.12)"
                 rx="6"
               />
               <text
@@ -101,7 +112,30 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
             </g>
           )}
 
-          {/* Horizontal reference ticks */}
+          {/* Sunset Window Highlight for Beach Camp (16:00 - 18:00) */}
+          {isBeach && sunsetStartIdx >= 0 && sunsetEndIdx >= sunsetStartIdx && (
+            <g>
+              <rect
+                x={xFor(sunsetStartIdx) - 8}
+                y={padTop}
+                width={xFor(sunsetEndIdx) - xFor(sunsetStartIdx) + 16}
+                height={plotH}
+                fill="rgba(199, 93, 34, 0.14)"
+                rx="6"
+              />
+              <text
+                x={(xFor(sunsetStartIdx) + xFor(sunsetEndIdx)) / 2}
+                y={padTop + 13}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="#b4531c"
+              >
+                SUNSET
+              </text>
+            </g>
+          )}
+
           {[0, 0.5, 1].map((ratio) => {
             const y = padTop + ratio * plotH;
             const labelTemp = Math.round(maxTemp - ratio * tempSpan);
@@ -112,7 +146,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke="rgba(22, 33, 27, 0.08)"
+                  stroke="rgba(20, 28, 23, 0.08)"
                   strokeDasharray="3 3"
                 />
                 <text
@@ -120,7 +154,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                   y={y + 3}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#6c7a71"
+                  fill="#69776e"
                   className="mono"
                 >
                   {labelTemp}°
@@ -129,7 +163,6 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
             );
           })}
 
-          {/* Rain probability bars */}
           {hourly.map((pt, idx) => {
             const barH = (Math.min(100, pt.precipProbPct) / 100) * (plotH * 0.72);
             const x = xFor(idx);
@@ -141,15 +174,13 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                 width={12}
                 height={Math.max(0, barH)}
                 rx="3"
-                fill={idx === safeIndex ? 'rgba(37, 99, 125, 0.48)' : 'rgba(37, 99, 125, 0.2)'}
+                fill={idx === safeIndex ? 'rgba(35, 101, 130, 0.48)' : 'rgba(35, 101, 130, 0.2)'}
               />
             );
           })}
 
-          {/* Temperature curve */}
-          <path d={linePath} fill="none" stroke="#c96227" strokeWidth="2.4" strokeLinecap="round" />
+          <path d={linePath} fill="none" stroke="#c75d22" strokeWidth="2.4" strokeLinecap="round" />
 
-          {/* Interactive hit points & X-axis labels */}
           {hourly.map((pt, idx) => {
             const x = xFor(idx);
             const y = yForTemp(pt.temperatureC);
@@ -163,20 +194,14 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                 onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => setSelectedIndex(idx)}
               >
-                <rect
-                  x={x - 13}
-                  y={padTop}
-                  width={26}
-                  height={plotH + 22}
-                  fill="transparent"
-                />
+                <rect x={x - 13} y={padTop} width={26} height={plotH + 22} fill="transparent" />
                 {isSelected && (
                   <line
                     x1={x}
                     y1={padTop}
                     x2={x}
                     y2={padTop + plotH}
-                    stroke="rgba(22, 48, 36, 0.35)"
+                    stroke="rgba(21, 51, 38, 0.35)"
                     strokeWidth="1.2"
                   />
                 )}
@@ -184,7 +209,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                   cx={x}
                   cy={y}
                   r={isSelected ? 5 : 2.8}
-                  fill={isSelected ? '#163024' : '#c96227'}
+                  fill={isSelected ? '#153326' : '#c75d22'}
                   stroke="#ffffff"
                   strokeWidth={isSelected ? 2 : 1.2}
                 />
@@ -195,7 +220,7 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight={isSelected ? '700' : '500'}
-                    fill={isSelected ? '#16211b' : '#6c7a71'}
+                    fill={isSelected ? '#141c17' : '#69776e'}
                     className="mono"
                   >
                     {String(pt.hour).padStart(2, '0')}:00
@@ -207,7 +232,6 @@ export function HourlyTimelineChart({ hourly, dateDisplay }: HourlyTimelineChart
         </svg>
       </div>
 
-      {/* Selected Hour Details */}
       <div className="hourly-inspector">
         <div className="inspector-cell">
           <span className="inspector-label">Jam Lokal</span>

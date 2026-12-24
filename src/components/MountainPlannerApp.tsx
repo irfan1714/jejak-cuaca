@@ -16,13 +16,15 @@ import {
   Tent,
   Thermometer,
   Umbrella,
+  Waves,
   Wind,
 } from 'lucide-react';
-import { MOUNTAINS } from '@/data/mountains';
+import { getDestinationsByActivity } from '@/data/destinations';
 import { HourlyTimelineChart } from '@/components/HourlyTimelineChart';
 import { SmartGearChecklist } from '@/components/SmartGearChecklist';
 import { WeekendFinderPanel } from '@/components/WeekendFinderPanel';
 import type {
+  ActivityType,
   ElevationTarget,
   MountainForecastResponse,
   ScoreRating,
@@ -30,8 +32,10 @@ import type {
 } from '@/types/trip';
 
 interface MountainPlannerAppProps {
-  initialForecast: MountainForecastResponse | null;
-  initialWeekendFinder: WeekendFinderResponse | null;
+  initialMountainForecast: MountainForecastResponse | null;
+  initialBeachForecast: MountainForecastResponse | null;
+  initialMountainWeekendFinder: WeekendFinderResponse | null;
+  initialBeachWeekendFinder: WeekendFinderResponse | null;
 }
 
 function scoreColorClass(score: number): string {
@@ -41,9 +45,9 @@ function scoreColorClass(score: number): string {
 }
 
 function scoreStrokeHex(score: number): string {
-  if (score >= 72) return '#1a7a52';
-  if (score >= 45) return '#b46d12';
-  return '#b53832';
+  if (score >= 72) return '#157a4f';
+  if (score >= 45) return '#b36b10';
+  return '#b83630';
 }
 
 function ratingBadgeClass(rating: ScoreRating): string {
@@ -52,68 +56,105 @@ function ratingBadgeClass(rating: ScoreRating): string {
   return 'bad';
 }
 
+function pickDefaultDate(forecast: MountainForecastResponse | null): string {
+  if (!forecast || forecast.days.length === 0) return '';
+  if (forecast.weekends.length > 0) {
+    const bestWeekend = forecast.weekends.reduce((best, win) =>
+      win.bestScore > best.bestScore ? win : best,
+    );
+    return bestWeekend.bestDate;
+  }
+  return forecast.days[0].date;
+}
+
 export function MountainPlannerApp({
-  initialForecast,
-  initialWeekendFinder,
+  initialMountainForecast,
+  initialBeachForecast,
+  initialMountainWeekendFinder,
+  initialBeachWeekendFinder,
 }: MountainPlannerAppProps) {
+  const [activity, setActivity] = useState<ActivityType>('hiking');
   const [activeTab, setActiveTab] = useState<'planner' | 'weekend'>('planner');
-  const [forecast, setForecast] = useState<MountainForecastResponse | null>(initialForecast);
+
+  const [mountainForecast, setMountainForecast] = useState<MountainForecastResponse | null>(
+    initialMountainForecast,
+  );
+  const [beachForecast, setBeachForecast] = useState<MountainForecastResponse | null>(
+    initialBeachForecast,
+  );
+
   const [selectedMountainId, setSelectedMountainId] = useState<string>(
-    initialForecast?.mountain.id ?? MOUNTAINS[0].id,
+    initialMountainForecast?.mountain.id ?? 'prau',
   );
-  const [elevationTarget, setElevationTarget] = useState<ElevationTarget>(
-    initialForecast?.target ?? 'camp',
+  const [selectedBeachId, setSelectedBeachId] = useState<string>(
+    initialBeachForecast?.mountain.id ?? 'pantai-menganti',
   );
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    if (!initialForecast || initialForecast.days.length === 0) return '';
-    // Default to best weekend date if available, otherwise today
-    if (initialForecast.weekends.length > 0) {
-      const bestWeekend = initialForecast.weekends.reduce((best, win) =>
-        win.bestScore > best.bestScore ? win : best,
-      );
-      return bestWeekend.bestDate;
-    }
-    return initialForecast.days[0].date;
-  });
+
+  const [elevationTarget, setElevationTarget] = useState<ElevationTarget>('camp');
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    pickDefaultDate(initialMountainForecast),
+  );
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isBeach = activity === 'beach_camp';
+  const destinations = useMemo(() => getDestinationsByActivity(activity), [activity]);
+  const forecast = isBeach ? beachForecast : mountainForecast;
+  const selectedDestinationId = isBeach ? selectedBeachId : selectedMountainId;
+  const activeWeekendFinder = isBeach ? initialBeachWeekendFinder : initialMountainWeekendFinder;
+
   const loadForecast = async (
-    mountainId: string,
+    destinationId: string,
     target: ElevationTarget,
+    nextActivity: ActivityType,
     preferredDate?: string,
   ) => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(
-        `/api/forecast?mountainId=${encodeURIComponent(mountainId)}&target=${encodeURIComponent(target)}`,
+        `/api/forecast?mountainId=${encodeURIComponent(destinationId)}&target=${encodeURIComponent(target)}`,
       );
       if (!res.ok) {
-        throw new Error('Gagal memuat ramalan cuaca elevasi dari Open-Meteo.');
+        throw new Error('Gagal memuat ramalan cuaca dari Open-Meteo.');
       }
       const next = (await res.json()) as MountainForecastResponse;
-      setForecast(next);
-      setSelectedMountainId(mountainId);
+      if (nextActivity === 'beach_camp') {
+        setBeachForecast(next);
+        setSelectedBeachId(destinationId);
+      } else {
+        setMountainForecast(next);
+        setSelectedMountainId(destinationId);
+      }
       setElevationTarget(target);
 
       if (preferredDate && next.days.some((d) => d.date === preferredDate)) {
         setSelectedDate(preferredDate);
       } else if (next.days.some((d) => d.date === selectedDate)) {
-        // preserve current selected date when switching elevation target
-      } else if (next.weekends.length > 0) {
-        const bestWeekend = next.weekends.reduce((best, win) =>
-          win.bestScore > best.bestScore ? win : best,
-        );
-        setSelectedDate(bestWeekend.bestDate);
-      } else if (next.days.length > 0) {
-        setSelectedDate(next.days[0].date);
+        // keep current date when toggling Camp vs Summit/Cliff
+      } else {
+        setSelectedDate(pickDefaultDate(next));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan memuat cuaca.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSwitchActivity = (nextActivity: ActivityType) => {
+    if (nextActivity === activity) return;
+    setError(null);
+    setActivity(nextActivity);
+    setElevationTarget('camp');
+
+    const cachedForecast = nextActivity === 'beach_camp' ? beachForecast : mountainForecast;
+    if (cachedForecast) {
+      setSelectedDate(pickDefaultDate(cachedForecast));
+    } else {
+      const fallbackId = nextActivity === 'beach_camp' ? 'pantai-menganti' : 'prau';
+      void loadForecast(fallbackId, 'camp', nextActivity);
     }
   };
 
@@ -129,12 +170,13 @@ export function MountainPlannerApp({
     );
   }, [forecast]);
 
-  const handleOpenFromWeekendFinder = (mountainId: string, date: string) => {
+  const handleOpenFromWeekendFinder = (destinationId: string, date: string) => {
+    setError(null);
     setActiveTab('planner');
-    void loadForecast(mountainId, 'camp', date);
+    void loadForecast(destinationId, 'camp', activity, date);
   };
 
-  const ringRadius = 40;
+  const ringRadius = 37;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = selectedDay
     ? ringCircumference - (selectedDay.holidayScore / 100) * ringCircumference
@@ -146,8 +188,8 @@ export function MountainPlannerApp({
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <Mountain size={20} />
+            <div className={`brand-mark ${isBeach ? 'beach' : ''}`} aria-hidden="true">
+              {isBeach ? <Umbrella size={19} /> : <Mountain size={19} />}
             </div>
             <div>
               <div className="brand-name">JejakCuaca</div>
@@ -156,20 +198,24 @@ export function MountainPlannerApp({
           </div>
 
           <div className="nav-controls">
-            <div className="activity-bar" aria-label="Modul Aktivitas Liburan">
-              <button type="button" className="activity-pill active">
+            <div className="activity-bar" role="group" aria-label="Modul Aktivitas Liburan">
+              <button
+                id="activity-hiking-btn"
+                type="button"
+                className={`activity-pill ${!isBeach ? 'active' : ''}`}
+                onClick={() => handleSwitchActivity('hiking')}
+              >
                 <Mountain size={14} />
                 Pendakian Gunung
               </button>
               <button
+                id="activity-beach-btn"
                 type="button"
-                className="activity-pill"
-                disabled
-                title="Modul Camp Pantai akan hadir di Fase 3"
+                className={`activity-pill ${isBeach ? 'active beach' : ''}`}
+                onClick={() => handleSwitchActivity('beach_camp')}
               >
                 <Umbrella size={14} />
                 Camp Pantai
-                <span className="soon-tag">Segera</span>
               </button>
             </div>
 
@@ -177,25 +223,25 @@ export function MountainPlannerApp({
               <button
                 id="tab-planner"
                 type="button"
-                className={`view-tab ${activeTab === 'planner' ? 'active' : ''}`}
+                className={`view-tab ${activeTab === 'planner' ? `active ${isBeach ? 'beach' : ''}` : ''}`}
                 onClick={() => {
                   setError(null);
                   setActiveTab('planner');
                 }}
               >
-                <Compass size={15} />
-                Perencana Gunung
+                <Compass size={14} />
+                {isBeach ? 'Perencana Pantai' : 'Perencana Gunung'}
               </button>
               <button
                 id="tab-weekend-finder"
                 type="button"
-                className={`view-tab ${activeTab === 'weekend' ? 'active' : ''}`}
+                className={`view-tab ${activeTab === 'weekend' ? `active ${isBeach ? 'beach' : ''}` : ''}`}
                 onClick={() => {
                   setError(null);
                   setActiveTab('weekend');
                 }}
               >
-                <Calendar size={15} />
+                <Calendar size={14} />
                 Weekend Finder
               </button>
             </nav>
@@ -204,14 +250,18 @@ export function MountainPlannerApp({
       </header>
 
       <main className="main-container">
-        {/* Atmospheric Editorial Hero */}
-        <section className="hero-banner" aria-label="Pilih Gunung dan Ringkasan Akhir Pekan">
+        {/* Hero Banner */}
+        <section className="hero-banner" aria-label="Pilih Destinasi dan Ringkasan Akhir Pekan">
           <Image
-            src="/images/hero-sunrise.jpg"
-            alt="Pemandangan punggungan gunung Indonesia saat matahari terbit di atas lautan awan"
+            src={isBeach ? '/images/hero-beach.jpg' : '/images/hero-sunrise.jpg'}
+            alt={
+              isBeach
+                ? 'Pemandangan tebing karst hijau dan teluk pasir putih Pantai Menganti saat sore hari'
+                : 'Pemandangan punggungan gunung Indonesia saat matahari terbit di atas lautan awan'
+            }
             fill
             priority
-            sizes="(max-width: 1220px) 100vw, 1220px"
+            sizes="(max-width: 1200px) 100vw, 1200px"
             className="hero-bg-img"
           />
           <div className="hero-scrim" aria-hidden="true" />
@@ -219,29 +269,31 @@ export function MountainPlannerApp({
           <div className="hero-content">
             <div>
               <h1 className="hero-title">
-                Pilih tanggal pendakian terbaik sebelum melangkah ke jalur.
+                {isBeach
+                  ? 'Cek cuaca, angin & gelombang sebelum camp di pantai.'
+                  : 'Pilih tanggal pendakian terbaik sebelum melangkah ke jalur.'}
               </h1>
               <p className="hero-subtitle">
-                Ramalan cuaca presisi pada koordinat & elevasi puncak maupun area camp, lengkap
-                dengan Holiday Score, pantauan awan sunrise 04.00–06.00, kalender libur nasional,
-                dan rekomendasi perlengkapan otomatis.
+                {isBeach
+                  ? 'Prakiraan cuaca pesisir & tinggi ombak untuk Pantai Menganti dan spot beach camp populer Indonesia, lengkap dengan Holiday Score, golden hour sunset, dan daftar perlengkapan.'
+                  : 'Ramalan cuaca presisi pada koordinat & elevasi puncak maupun area camp, lengkap dengan Holiday Score, pantauan awan sunrise 04.00–06.00, kalender libur nasional, dan checklist otomatis.'}
               </p>
 
               <div className="hero-picker-row">
                 <div className="hero-select-wrap">
                   <select
                     id="mountain-selector"
-                    aria-label="Pilih Gunung Tujuan"
+                    aria-label={isBeach ? 'Pilih Pantai Tujuan' : 'Pilih Gunung Tujuan'}
                     className="hero-select"
-                    value={selectedMountainId}
+                    value={selectedDestinationId}
                     onChange={(e) => {
                       setActiveTab('planner');
-                      void loadForecast(e.target.value, elevationTarget);
+                      void loadForecast(e.target.value, 'camp', activity);
                     }}
                   >
-                    {MOUNTAINS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} — {m.summitElevationM} mdpl ({m.region})
+                    {destinations.map((dest) => (
+                      <option key={dest.id} value={dest.id}>
+                        {dest.name} — {isBeach ? dest.province : `${dest.summitElevationM} mdpl (${dest.region})`}
                       </option>
                     ))}
                   </select>
@@ -272,7 +324,9 @@ export function MountainPlannerApp({
                 <p className="spotlight-meta">
                   {bestWeekend.holidayNames.length > 0
                     ? `Bertepatan dengan ${bestWeekend.holidayNames.join(' & ')}.`
-                    : `Rata-rata awan sunrise ${bestWeekend.avgSunriseCloudPct}%, suhu min ${bestWeekend.minTempC.toFixed(1)}°C.`}
+                    : isBeach && typeof bestWeekend.maxWaveHeightM === 'number'
+                      ? `Tinggi gelombang ~${bestWeekend.maxWaveHeightM.toFixed(1)} m, awan sunset ${bestWeekend.avgSunsetCloudPct}%.`
+                      : `Awan sunrise ${bestWeekend.avgSunriseCloudPct}%, suhu min ${bestWeekend.minTempC.toFixed(1)}°C.`}
                 </p>
                 <div className="spotlight-stats">
                   <span>
@@ -284,7 +338,7 @@ export function MountainPlannerApp({
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ padding: '0.28rem 0.65rem', fontSize: '0.76rem' }}
+                    style={{ padding: '0.3rem 0.65rem', fontSize: '0.76rem' }}
                     onClick={() => {
                       setActiveTab('planner');
                       setSelectedDate(bestWeekend.bestDate);
@@ -302,19 +356,21 @@ export function MountainPlannerApp({
 
         {activeTab === 'weekend' ? (
           <WeekendFinderPanel
-            initialData={initialWeekendFinder}
-            onSelectMountainDate={handleOpenFromWeekendFinder}
+            key={activity}
+            activity={activity}
+            initialData={activeWeekendFinder}
+            onSelectDestinationDate={handleOpenFromWeekendFinder}
           />
         ) : forecast && selectedDay ? (
           <>
-            {/* Mountain Coordinates & Camp vs Summit Elevation Switcher */}
-            <section className="mountain-strip" aria-label="Informasi Titik Elevasi Gunung">
+            {/* Destination Metadata & Spot/Elevation Switcher */}
+            <section className="mountain-strip" aria-label="Informasi Titik Lokasi Destinasi">
               <div className="mountain-meta-left">
                 <div className="mountain-meta-title-row">
                   <h2 className="mountain-name">{forecast.mountain.name}</h2>
-                  <span className="meta-chip">{forecast.mountain.difficulty}</span>
+                  <span className="meta-chip">{forecast.mountain.province}</span>
                   <span className="meta-chip">{forecast.mountain.typicalDuration}</span>
-                  {loading && <span className="loading-bar">Memperbarui data elevasi...</span>}
+                  {loading && <span className="loading-bar">Memperbarui data cuaca...</span>}
                 </div>
                 <div className="mountain-coords">
                   <span>
@@ -328,9 +384,11 @@ export function MountainPlannerApp({
                     {forecast.resolvedCoordinates.lng.toFixed(4)}
                   </span>
                   <span className="mono" style={{ fontWeight: 600, color: 'var(--pine-700)' }}>
-                    Elevasi: {forecast.resolvedElevationM} mdpl
+                    {forecast.resolvedElevationM} mdpl
                   </span>
-                  <span>Jalur: {forecast.mountain.popularTrails.join(', ')}</span>
+                  <span>
+                    {isBeach ? 'Spot' : 'Jalur'}: {forecast.mountain.popularTrails.join(', ')}
+                  </span>
                 </div>
               </div>
 
@@ -339,30 +397,34 @@ export function MountainPlannerApp({
                   id="target-camp-btn"
                   type="button"
                   className={`elevation-btn ${elevationTarget === 'camp' ? 'active' : ''}`}
-                  onClick={() => void loadForecast(selectedMountainId, 'camp', selectedDate)}
+                  onClick={() =>
+                    void loadForecast(selectedDestinationId, 'camp', activity, selectedDate)
+                  }
                 >
                   <Tent size={14} />
-                  Area Camp ({forecast.mountain.campElevationM} m)
+                  Camp · {forecast.mountain.campElevationM}m
                 </button>
                 <button
                   id="target-summit-btn"
                   type="button"
                   className={`elevation-btn ${elevationTarget === 'summit' ? 'active' : ''}`}
-                  onClick={() => void loadForecast(selectedMountainId, 'summit', selectedDate)}
+                  onClick={() =>
+                    void loadForecast(selectedDestinationId, 'summit', activity, selectedDate)
+                  }
                 >
-                  <Mountain size={14} />
-                  Puncak ({forecast.mountain.summitElevationM} m)
+                  {isBeach ? <Compass size={14} /> : <Mountain size={14} />}
+                  {isBeach ? 'Tebing' : 'Puncak'} · {forecast.mountain.summitElevationM}m
                 </button>
               </div>
             </section>
 
-            {/* 14-Day Holiday Score Strip + Quick Weekend Jump */}
+            {/* 14-Day Holiday Score Strip */}
             <section className="forecast-strip-section" aria-label="Prakiraan 14 Hari ke Depan">
               <div className="section-header">
                 <div>
-                  <h3 className="section-title">Prakiraan 14 Hari & Holiday Score</h3>
+                  <h3 className="section-title">Prakiraan 14 Hari &amp; Holiday Score</h3>
                   <p className="section-desc">
-                    Pilih tanggal untuk melihat analisis parameter cuaca, grafik per jam, dan daftar perlengkapan otomatis.
+                    Pilih tanggal untuk mengecek detail cuaca, grafik per jam, dan checklist perlengkapan otomatis.
                   </p>
                 </div>
 
@@ -375,7 +437,7 @@ export function MountainPlannerApp({
                         className={`weekend-chip-btn ${win.isLongWeekend ? 'long-weekend' : ''}`}
                         onClick={() => setSelectedDate(win.bestDate)}
                       >
-                        <Calendar size={13} />
+                        <Calendar size={12} />
                         {win.isLongWeekend ? 'Long Weekend' : 'Akhir Pekan'} {win.label}
                         <strong className={`mono ${scoreColorClass(win.avgScore)}`}>
                           {win.avgScore}
@@ -415,7 +477,15 @@ export function MountainPlannerApp({
                       ) : day.isLongWeekend ? (
                         <span className="day-holiday-dot">Long Weekend</span>
                       ) : (
-                        <span style={{ fontSize: '0.7rem', color: 'var(--ink-muted)' }}>
+                        <span
+                          style={{
+                            fontSize: '0.7rem',
+                            color: 'var(--ink-muted)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
                           {day.weatherLabel}
                         </span>
                       )}
@@ -434,10 +504,20 @@ export function MountainPlannerApp({
                           <CloudRain size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
                           {Math.round(day.precipProbMaxPct)}%
                         </span>
-                        <span title="Tutupan awan sunrise 04.00–06.00">
-                          <Sun size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
-                          {Math.round(day.sunriseCloudCoverPct)}%
-                        </span>
+                        {isBeach && typeof day.waveHeightMaxM === 'number' ? (
+                          <span title="Tinggi gelombang maksimum">
+                            <Waves size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                            {day.waveHeightMaxM.toFixed(1)}m
+                          </span>
+                        ) : (
+                          <span title={isBeach ? 'Tutupan awan sunset 16–18' : 'Tutupan awan sunrise 04–06'}>
+                            <Sun size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                            {Math.round(
+                              isBeach ? day.sunsetCloudCoverPct : day.sunriseCloudCoverPct,
+                            )}
+                            %
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -448,26 +528,25 @@ export function MountainPlannerApp({
             {/* Selected Day Deep Dive + Smart Gear Checklist */}
             <div className="deep-dive-grid">
               <div className="stack-col">
-                {/* Holiday Score Verdict & 4 Parameter Breakdown */}
                 <section className="panel-card" aria-label="Analisis Holiday Score">
                   <div className="verdict-header">
                     <div className="score-ring-wrap">
-                      <svg width="96" height="96" className="score-ring-svg" aria-hidden="true">
+                      <svg width="90" height="90" className="score-ring-svg" aria-hidden="true">
                         <circle
-                          cx="48"
-                          cy="48"
+                          cx="45"
+                          cy="45"
                           r={ringRadius}
                           fill="none"
-                          stroke="rgba(22, 33, 27, 0.08)"
-                          strokeWidth="8"
+                          stroke="rgba(20, 28, 23, 0.08)"
+                          strokeWidth="7.5"
                         />
                         <circle
-                          cx="48"
-                          cy="48"
+                          cx="45"
+                          cy="45"
                           r={ringRadius}
                           fill="none"
                           stroke={scoreStrokeHex(selectedDay.holidayScore)}
-                          strokeWidth="8"
+                          strokeWidth="7.5"
                           strokeLinecap="round"
                           strokeDasharray={ringCircumference}
                           strokeDashoffset={ringOffset}
@@ -492,28 +571,30 @@ export function MountainPlannerApp({
                       </h3>
                       <p className="verdict-weather-line">
                         {selectedDay.weatherLabel} · Suhu {selectedDay.tempMinC.toFixed(1)}°C –{' '}
-                        {selectedDay.tempMaxC.toFixed(1)}°C (terasa min{' '}
-                        {selectedDay.apparentMinC.toFixed(1)}°C)
+                        {selectedDay.tempMaxC.toFixed(1)}°C
+                        {isBeach && typeof selectedDay.waveHeightMaxM === 'number'
+                          ? ` · Ombak ${selectedDay.waveHeightMaxM.toFixed(1)} m`
+                          : ` (terasa min ${selectedDay.apparentMinC.toFixed(1)}°C)`}
                       </p>
 
                       {(selectedDay.holiday || selectedDay.isLongWeekend) && (
                         <div className="holiday-banner">
-                          <Sparkles size={14} />
+                          <Sparkles size={13} />
                           {selectedDay.holiday
-                            ? `${selectedDay.holiday.name}`
+                            ? selectedDay.holiday.name
                             : selectedDay.longWeekendLabel}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* 4 Core Scoring Parameters */}
+                  {/* 4 Scoring Parameters */}
                   <div className="params-grid">
                     <div className="param-item">
                       <div className="param-head">
                         <span className="param-label">
                           <CloudRain size={14} />
-                          Curah & Peluang Hujan
+                          Curah &amp; Peluang Hujan
                         </span>
                         <span className="mono">{selectedDay.breakdown.rainScore}/40</span>
                       </div>
@@ -522,7 +603,9 @@ export function MountainPlannerApp({
                         {selectedDay.precipSumMm.toFixed(1)} mm
                       </div>
                       <p className="param-sub">
-                        Bobot tertinggi — ambang waspada &gt; 50% (risiko jalur licin &amp; hipotermia).
+                        {isBeach
+                          ? 'Bobot tertinggi — peluang > 50% membuat area camp pantai basah & lembap.'
+                          : 'Bobot tertinggi — ambang waspada > 50% (risiko jalur licin & hipotermia).'}
                       </p>
                       <div className="param-bar-track">
                         <div
@@ -530,7 +613,7 @@ export function MountainPlannerApp({
                           style={{
                             width: `${(selectedDay.breakdown.rainScore / 40) * 100}%`,
                             background:
-                              selectedDay.precipProbMaxPct > 50 ? '#b53832' : '#1a7a52',
+                              selectedDay.precipProbMaxPct > 50 ? '#b83630' : '#157a4f',
                           }}
                         />
                       </div>
@@ -540,7 +623,7 @@ export function MountainPlannerApp({
                       <div className="param-head">
                         <span className="param-label">
                           <Sun size={14} />
-                          Awan Sunrise &amp; Stargazing
+                          {isBeach ? 'Awan Sunset & Sunrise' : 'Awan Sunrise & Stargazing'}
                         </span>
                         <span className="mono">
                           {selectedDay.breakdown.cloudScore +
@@ -550,18 +633,21 @@ export function MountainPlannerApp({
                         </span>
                       </div>
                       <div className="param-val mono">
-                        {selectedDay.sunriseCloudCoverPct}% pagi ·{' '}
-                        {selectedDay.stargazingCloudCoverPct}% malam
+                        {isBeach
+                          ? `${selectedDay.sunsetCloudCoverPct}% sore · ${selectedDay.sunriseCloudCoverPct}% pagi`
+                          : `${selectedDay.sunriseCloudCoverPct}% pagi · ${selectedDay.stargazingCloudCoverPct}% malam`}
                       </div>
                       <p className="param-sub">
-                        Slot 04.00–06.00 &lt; 20% mendapat bonus besar untuk golden sunrise.
+                        {isBeach
+                          ? 'Tutupan awan < 20% saat 16.00–18.00 atau pagi memberi bonus golden hour.'
+                          : 'Slot 04.00–06.00 < 20% mendapat bonus besar untuk golden sunrise.'}
                       </p>
                       <div className="param-bar-track">
                         <div
                           className="param-bar-fill"
                           style={{
                             width: `${Math.min(100, ((selectedDay.breakdown.cloudScore + selectedDay.breakdown.sunriseBonus) / 30) * 100)}%`,
-                            background: '#c96227',
+                            background: '#c75d22',
                           }}
                         />
                       </div>
@@ -571,7 +657,7 @@ export function MountainPlannerApp({
                       <div className="param-head">
                         <span className="param-label">
                           <Wind size={14} />
-                          Hembusan Angin (Wind Gusts)
+                          {isBeach ? 'Angin Pesisir (Gusts)' : 'Hembusan Angin (Gusts)'}
                         </span>
                         <span className="mono">{selectedDay.breakdown.windScore}/25</span>
                       </div>
@@ -579,7 +665,9 @@ export function MountainPlannerApp({
                         {Math.round(selectedDay.windGustsMaxKmh)} km/jam
                       </div>
                       <p className="param-sub">
-                        Ambang aman punggungan &amp; puncak berada di bawah 25–30 km/jam.
+                        {isBeach
+                          ? 'Ambang nyaman tenda & flysheet pantai di bawah 25–30 km/jam.'
+                          : 'Ambang aman punggungan & puncak berada di bawah 25–30 km/jam.'}
                       </p>
                       <div className="param-bar-track">
                         <div
@@ -587,7 +675,7 @@ export function MountainPlannerApp({
                           style={{
                             width: `${(selectedDay.breakdown.windScore / 25) * 100}%`,
                             background:
-                              selectedDay.windGustsMaxKmh >= 32 ? '#b53832' : '#25637d',
+                              selectedDay.windGustsMaxKmh >= 32 ? '#b83630' : '#236582',
                           }}
                         />
                       </div>
@@ -596,24 +684,36 @@ export function MountainPlannerApp({
                     <div className="param-item">
                       <div className="param-head">
                         <span className="param-label">
-                          <Thermometer size={14} />
-                          Suhu Minimum Malam
+                          {isBeach ? <Waves size={14} /> : <Thermometer size={14} />}
+                          {isBeach ? 'Gelombang & Indeks UV' : 'Suhu Minimum Malam'}
                         </span>
                         <span className="mono">{selectedDay.breakdown.tempScore}/15</span>
                       </div>
                       <div className="param-val mono">
-                        {selectedDay.tempMinC.toFixed(1)}°C (terasa{' '}
-                        {selectedDay.apparentMinC.toFixed(1)}°C)
+                        {isBeach
+                          ? typeof selectedDay.waveHeightMaxM === 'number'
+                            ? `${selectedDay.waveHeightMaxM.toFixed(1)} m · UV ${selectedDay.uvIndexMax.toFixed(1)}`
+                            : `UV ${selectedDay.uvIndexMax.toFixed(1)} · ${selectedDay.tempMinC.toFixed(1)}°C`
+                          : `${selectedDay.tempMinC.toFixed(1)}°C (terasa ${selectedDay.apparentMinC.toFixed(1)}°C)`}
                       </div>
                       <p className="param-sub">
-                        Suhu di bawah 5°C membutuhkan sleeping bag extreme &amp; thermal layer.
+                        {isBeach
+                          ? 'Gelombang > 2 m khas Laut Selatan — pasang tenda jauh di atas garis pasang.'
+                          : 'Suhu di bawah 5°C membutuhkan sleeping bag extreme & thermal layer.'}
                       </p>
                       <div className="param-bar-track">
                         <div
                           className="param-bar-fill"
                           style={{
                             width: `${(selectedDay.breakdown.tempScore / 15) * 100}%`,
-                            background: selectedDay.tempMinC < 5 ? '#b46d12' : '#214e3a',
+                            background: isBeach
+                              ? typeof selectedDay.waveHeightMaxM === 'number' &&
+                                selectedDay.waveHeightMaxM >= 2.5
+                                ? '#b83630'
+                                : '#1c5d75'
+                              : selectedDay.tempMinC < 5
+                                ? '#b36b10'
+                                : '#1f523c',
                           }}
                         />
                       </div>
@@ -624,13 +724,13 @@ export function MountainPlannerApp({
                   <ul className="insights-list">
                     {selectedDay.breakdown.warnings.map((warning, idx) => (
                       <li key={`warn-${idx}`} className="insight-row warning">
-                        <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                        <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                         <span>{warning}</span>
                       </li>
                     ))}
                     {selectedDay.breakdown.positives.map((pos, idx) => (
                       <li key={`pos-${idx}`} className="insight-row positive">
-                        <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                        <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
                         <span>{pos}</span>
                       </li>
                     ))}
@@ -645,20 +745,20 @@ export function MountainPlannerApp({
                   </div>
                 </section>
 
-                {/* Hourly Weather Chart */}
                 <HourlyTimelineChart
+                  key={`${forecast.mountain.id}-${selectedDay.date}`}
                   hourly={selectedDay.hourly}
                   dateDisplay={`${selectedDay.weekdayLong}, ${selectedDay.dateDisplay}`}
+                  activityType={activity}
                 />
               </div>
 
-              {/* Right Column: Smart Gear Checklist */}
               <SmartGearChecklist day={selectedDay} mountain={forecast.mountain} />
             </div>
           </>
         ) : (
           <div className="panel-card">
-            <p style={{ margin: 0 }}>Memuat ramalan cuaca gunung...</p>
+            <p style={{ margin: 0 }}>Memuat ramalan cuaca...</p>
           </div>
         )}
       </main>
@@ -666,12 +766,11 @@ export function MountainPlannerApp({
       <footer className="app-footer">
         <div className="footer-inner">
           <span>
-            <strong>JejakCuaca MVP v1</strong> — Fokus Pendakian Gunung Indonesia (siap ekspansi ke
-            Camp Pantai &amp; aktivitas alam lainnya).
+            <strong>JejakCuaca</strong> — Perencana Pendakian Gunung &amp; Camp Pantai Indonesia.
           </span>
           <span>
-            Sumber cuaca elevasi: Open-Meteo API · Selalu verifikasi status jalur resmi pengelola
-            taman nasional sebelum berangkat.
+            Sumber prakiraan cuaca &amp; gelombang: Open-Meteo · Selalu patuhi imbauan pengelola
+            lokasi setempat.
           </span>
         </div>
       </footer>
